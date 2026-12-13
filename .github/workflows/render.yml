@@ -1,0 +1,178 @@
+name: Render GMod Realistic Short (Blender Cycles)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Render Mode (CheckFrames = 8 stills in ~2 min | Preview = 540p draft | Video = Full 1080p 5x Parallel)"
+        required: true
+        default: "CheckFrames"
+        type: choice
+        options:
+          - CheckFrames
+          - Preview
+          - Video
+
+jobs:
+  check_frames:
+    if: ${{ github.event.inputs.mode == 'CheckFrames' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip newest kit (mobile-safe)
+        run: |
+          ZIP_FILE=$(ls -t *.zip | head -n 1)
+          echo "Using kit: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -x ".github/*"
+
+      - name: Install Blender 4.2 LTS (Headless)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxrender1 libxi6 libxxf86vm1 libxfixes3 libgl1 libglu1-mesa libxkbcommon0 libsm6
+          curl -sL https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz -o blender.tar.xz
+          tar -xf blender.tar.xz
+          mv blender-4.2.3-linux-x64 blender_bin
+
+      - name: Render 8 Key CheckFrames
+        run: |
+          ./blender_bin/blender -b -P scene_build.py -- --mode CheckFrames --outdir ./check_frames --assets-dir ./assets
+
+      - name: Upload CheckFrames Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GMod_CheckFrames_Stills
+          path: ./check_frames/*.png
+
+  preview_video:
+    if: ${{ github.event.inputs.mode == 'Preview' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip newest kit (mobile-safe)
+        run: |
+          ZIP_FILE=$(ls -t *.zip | head -n 1)
+          echo "Using kit: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -x ".github/*"
+
+      - name: Install Blender 4.2 LTS + FFmpeg + Telugu Fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-lohit-telu libxrender1 libxi6 libxxf86vm1 libxfixes3 libgl1 libglu1-mesa libxkbcommon0 libsm6
+          fc-cache -fv
+          curl -sL https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz -o blender.tar.xz
+          tar -xf blender.tar.xz
+          mv blender-4.2.3-linux-x64 blender_bin
+
+      - name: Render 540p Preview Frames
+        run: |
+          ./blender_bin/blender -b -P scene_build.py -- --mode Preview --start-frame 1 --end-frame 1310 --outdir ./frames --assets-dir ./assets
+
+      - name: Mix Audio & Encode Preview MP4
+        run: |
+          python3 build_audio.py
+          ffmpeg -y -framerate 30 -i ./frames/frame_%05d.png -i final_audio.wav \
+            -vf "subtitles=captions.ass" \
+            -c:v libx264 -preset fast -crf 22 -pix_fmt yuv420p \
+            -c:a aac -b:a 192k -shortest GMod_Bed_Bunker_Preview_540p.mp4
+
+      - name: Upload Preview MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: GMod_Bed_Bunker_Preview_540p
+          path: GMod_Bed_Bunker_Preview_540p.mp4
+
+  render_chunks:
+    if: ${{ github.event.inputs.mode == 'Video' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk:
+          - { id: 1, start: 1, end: 262 }
+          - { id: 2, start: 263, end: 524 }
+          - { id: 3, start: 525, end: 786 }
+          - { id: 4, start: 787, end: 1048 }
+          - { id: 5, start: 1049, end: 1310 }
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip newest kit (mobile-safe)
+        run: |
+          ZIP_FILE=$(ls -t *.zip | head -n 1)
+          echo "Using kit: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -x ".github/*"
+
+      - name: Install Blender 4.2 LTS + FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libxrender1 libxi6 libxxf86vm1 libxfixes3 libgl1 libglu1-mesa libxkbcommon0 libsm6
+          curl -sL https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz -o blender.tar.xz
+          tar -xf blender.tar.xz
+          mv blender-4.2.3-linux-x64 blender_bin
+
+      - name: Render 1080p Chunk ${{ matrix.chunk.id }} (${{ matrix.chunk.start }}-${{ matrix.chunk.end }})
+        run: |
+          ./blender_bin/blender -b -P scene_build.py -- --mode Video \
+            --start-frame ${{ matrix.chunk.start }} \
+            --end-frame ${{ matrix.chunk.end }} \
+            --outdir ./frames --assets-dir ./assets
+          ffmpeg -y -framerate 30 -start_number ${{ matrix.chunk.start }} -i ./frames/frame_%05d.png \
+            -c:v libx264 -preset medium -crf 17 -pix_fmt yuv420p chunk_${{ matrix.chunk.id }}.mp4
+
+      - name: Upload Chunk ${{ matrix.chunk.id }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk.id }}
+          path: chunk_${{ matrix.chunk.id }}.mp4
+
+  merge_final:
+    if: ${{ github.event.inputs.mode == 'Video' }}
+    needs: render_chunks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip newest kit (mobile-safe)
+        run: |
+          ZIP_FILE=$(ls -t *.zip | head -n 1)
+          echo "Using kit: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -x ".github/*"
+
+      - name: Download All 5 Rendered Chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: ./chunks
+          merge-multiple: true
+
+      - name: Install FFmpeg & Telugu Fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-lohit-telu
+          fc-cache -fv
+
+      - name: Merge Video + Mix Voice/SFX + Burn Telugu Captions
+        run: |
+          python3 build_audio.py
+          printf "file 'chunks/chunk_1.mp4'\nfile 'chunks/chunk_2.mp4'\nfile 'chunks/chunk_3.mp4'\nfile 'chunks/chunk_4.mp4'\nfile 'chunks/chunk_5.mp4'\n" > concat.txt
+          ffmpeg -y -f concat -safe 0 -i concat.txt -c copy raw_1080p.mp4
+          ffmpeg -y -i raw_1080p.mp4 -i final_audio.wav \
+            -vf "subtitles=captions.ass" \
+            -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p \
+            -c:a aac -b:a 192k -shortest GMod_Bed_Bunker_1080p.mp4
+
+      - name: Upload Final 1080p YouTube Short
+        uses: actions/upload-artifact@v4
+        with:
+          name: GMod_Bed_Bunker_1080p_Final
+          path: GMod_Bed_Bunker_1080p.mp4

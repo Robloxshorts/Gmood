@@ -28,6 +28,13 @@ jobs:
           echo "Using kit: $ZIP_FILE"
           unzip -o "$ZIP_FILE" -x ".github/*"
 
+      - name: Download Real 3D Human Models (if custom ones not present)
+        run: |
+          mkdir -p ./assets
+          [ -f ./assets/CesiumMan.glb ] || curl -sL "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb" -o ./assets/CesiumMan.glb
+          [ -f ./assets/Michelle.glb ] || curl -sL "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb" -o ./assets/Michelle.glb
+          ls -lh ./assets
+
       - name: Install Blender 4.2 LTS (Headless)
         run: |
           sudo apt-get update -qq
@@ -43,7 +50,7 @@ jobs:
       - name: Upload CheckFrames Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GMod_CheckFrames_Stills
+          name: GMod_CheckFrames_v2_Stills
           path: ./check_frames/*.png
 
   preview_video:
@@ -59,6 +66,12 @@ jobs:
           ZIP_FILE=$(ls -t *.zip | head -n 1)
           echo "Using kit: $ZIP_FILE"
           unzip -o "$ZIP_FILE" -x ".github/*"
+
+      - name: Download Real 3D Human Models
+        run: |
+          mkdir -p ./assets
+          [ -f ./assets/CesiumMan.glb ] || curl -sL "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb" -o ./assets/CesiumMan.glb
+          [ -f ./assets/Michelle.glb ] || curl -sL "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb" -o ./assets/Michelle.glb
 
       - name: Install Blender 4.2 LTS + FFmpeg + Telugu Fonts
         run: |
@@ -79,13 +92,13 @@ jobs:
           ffmpeg -y -framerate 30 -i ./frames/frame_%05d.png -i final_audio.wav \
             -vf "subtitles=captions.ass" \
             -c:v libx264 -preset fast -crf 22 -pix_fmt yuv420p \
-            -c:a aac -b:a 192k -shortest GMod_Bed_Bunker_Preview_540p.mp4
+            -c:a aac -b:a 192k -shortest GMod_Bed_Bunker_v2_Preview_540p.mp4
 
       - name: Upload Preview MP4
         uses: actions/upload-artifact@v4
         with:
-          name: GMod_Bed_Bunker_Preview_540p
-          path: GMod_Bed_Bunker_Preview_540p.mp4
+          name: GMod_Bed_Bunker_v2_Preview_540p
+          path: GMod_Bed_Bunker_v2_Preview_540p.mp4
 
   render_chunks:
     if: ${{ github.event.inputs.mode == 'Video' }}
@@ -109,6 +122,12 @@ jobs:
           ZIP_FILE=$(ls -t *.zip | head -n 1)
           echo "Using kit: $ZIP_FILE"
           unzip -o "$ZIP_FILE" -x ".github/*"
+
+      - name: Download Real 3D Human Models
+        run: |
+          mkdir -p ./assets
+          [ -f ./assets/CesiumMan.glb ] || curl -sL "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb" -o ./assets/CesiumMan.glb
+          [ -f ./assets/Michelle.glb ] || curl -sL "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb" -o ./assets/Michelle.glb
 
       - name: Install Blender 4.2 LTS + FFmpeg
         run: |
@@ -169,10 +188,10 @@ jobs:
           ffmpeg -y -i raw_1080p.mp4 -i final_audio.wav \
             -vf "subtitles=captions.ass" \
             -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p \
-            -c:a aac -b:a 192k -shortest GMod_Bed_Bunker_1080p.mp4
+            -c:a aac -b:a 192k -shortest GMod_Bed_Bunker_v2_1080p.mp4
 
       - name: Upload Final 1080p YouTube Short
         uses: actions/upload-artifact@v4
         with:
-          name: GMod_Bed_Bunker_1080p_Final
-          path: GMod_Bed_Bunker_1080p.mp4
+          name: GMod_Bed_Bunker_v2_1080p_Final
+          path: GMod_Bed_Bunker_v2_1080p.mp4
